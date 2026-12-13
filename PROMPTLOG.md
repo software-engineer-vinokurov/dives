@@ -1456,3 +1456,7 @@ Fixed by deriving a `mergeSourceLabel` ("Suunto"/"Garmin") from `suuntoImportId`
 ## 2026-10-25 16:10 CET — PADI weather mapping (issue #60)
 
 > /autopilot work on https://gitea.pumpking.aleksandr.vin/software-engineer-vinokurov/dives/issues/60
+
+## 2026-12-13 23:40 CET — Container smoke and deploy verify (issue #66)
+
+> Roll out the container smoke and post-deploy verification pilot from gym (gym#79, pumpking#54) to dives, issue #66: Container smoke CI job for every container, deploy-verify around helm upgrade, Healthchecks pings for the CronJobs, docs.

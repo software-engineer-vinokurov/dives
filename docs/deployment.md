@@ -111,3 +111,31 @@ scale-to-zero-vs-dead-man's-switch conflict `luglab` hit doesn't currently
 apply here. If `HEALTHCHECK_PING_URL` is ever set for this project, revisit —
 the same tradeoff would then apply: the ping goes quiet while scaled to 0,
 tripping a false "down" alert during genuine idle periods.
+
+## CI: container smoke and deploy verification
+
+Both come from the shared `aleksandrvin/ci-actions` repo (pumpking#54, Refs #66), pinned by commit SHA
+in `.gitea/workflows/ci.yml`.
+
+- **`Container smoke` job** (runs on every push, Renovate branches included; skipped on
+  `pull_request`, the push run of the same commit reports it). It builds the `dives/web` image and
+  starts it once per container in `helm-charts/templates`, with the chart's command/args and dummy
+  env only:
+  `web` (running + `GET /api/health`), `suunto-sidecar` (running + `/health`), `garmin-sidecar`
+  (running + `/health`), and `loads` (any exit is fine, a module-load error is not) for
+  `notification-worker`, `padi-token-refresh`, `ws-sidecar`, and the `migration` and `backfills`
+  init containers. A new container or script in the chart needs a matching step.
+  The required status check on `main` is `CI and deploy / Container smoke (push)`.
+- **Deploy verification**: the deploy job writes the dev kubeconfig, runs `deploy-verify` with
+  `phase: pre` (report-only), `helm upgrade`, then `deploy-verify` again. That rolls out every
+  Deployment in `dev-dives` (web, notification-worker, padi-token-refresh), then watches the
+  namespace for 3 minutes and fails on CrashLoopBackOff, image pull errors, restarts, or
+  Running-but-not-ready containers.
+
+### Healthchecks pings for the CronJobs
+
+Only in `cronjob` mode (`notifications.mode` / `padiTokenRefresh.mode`). Set
+`notifications.healthcheckUrl` and `padiTokenRefresh.healthcheckUrl` in `dev-values.yaml` to the
+check's ping URL (`https://healthchecks.aleksandr.vin/ping/<uuid>`). Each run pings `/start`, then
+the plain URL on success or `/fail` on failure. Empty (the default): no ping. Create one check per
+job (slug `dives-notifications`, `dives-padi-token-refresh`).
