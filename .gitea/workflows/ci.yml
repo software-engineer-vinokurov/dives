@@ -119,9 +119,107 @@ jobs:
       - name: Build
         run: pnpm build
 
+  smoke:
+    name: Container smoke
+    # Builds the production image and starts it once per container the Helm chart runs
+    # (pumpking#54, gym#79; Refs #66): gym#64 deployed green while a worker crashlooped on a
+    # package missing from the image, because nothing ever started the image before dev.
+    # A required status on main, so Renovate automerge waits for it. Skipped on pull_request:
+    # the push run of the same commit already reports it.
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'pumpking-main' || 'pumpking-pr' }}
+    timeout-minutes: 30
+    env:
+      IMAGE: smoke/dives:${{ github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build image
+        run: docker build -t "$IMAGE" .
+
+      # One step per container in helm-charts/templates (same command/args; the CronJobs and
+      # Deployments of notification-worker and padi-token-refresh share the node command). Only
+      # dummy env, no secrets: `loads` accepts the exit on missing config, but not a load error.
+      - name: web (app)
+        uses: http://forgejo-ci:3000/aleksandrvin/ci-actions/container-smoke@0e47d2f9bf6ed0b948e45db99392312c25dafd74
+        with:
+          image: ${{ env.IMAGE }}
+          name: web
+          env: |
+            DATABASE_URL=postgres://smoke@127.0.0.1:1/none
+          probe: '["node","-e","fetch(\"http://127.0.0.1:3000/api/health\").then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"]'
+
+      - name: notification-worker (Deployment, CronJob)
+        uses: http://forgejo-ci:3000/aleksandrvin/ci-actions/container-smoke@0e47d2f9bf6ed0b948e45db99392312c25dafd74
+        with:
+          image: ${{ env.IMAGE }}
+          name: notification-worker
+          expect: loads
+          entrypoint: '["node"]'
+          args: '["scripts/notification-worker.mjs"]'
+
+      - name: padi-token-refresh (Deployment, CronJob)
+        uses: http://forgejo-ci:3000/aleksandrvin/ci-actions/container-smoke@0e47d2f9bf6ed0b948e45db99392312c25dafd74
+        with:
+          image: ${{ env.IMAGE }}
+          name: padi-token-refresh
+          expect: loads
+          entrypoint: '["node"]'
+          args: '["scripts/padi-token-refresh.mjs"]'
+
+      - name: suunto-sidecar
+        uses: http://forgejo-ci:3000/aleksandrvin/ci-actions/container-smoke@0e47d2f9bf6ed0b948e45db99392312c25dafd74
+        with:
+          image: ${{ env.IMAGE }}
+          name: suunto-sidecar
+          entrypoint: '["node"]'
+          args: '["scripts/suunto-sidecar/server.mjs"]'
+          probe: '["node","-e","fetch(\"http://127.0.0.1:4817/health\").then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"]'
+
+      - name: garmin-sidecar
+        uses: http://forgejo-ci:3000/aleksandrvin/ci-actions/container-smoke@0e47d2f9bf6ed0b948e45db99392312c25dafd74
+        with:
+          image: ${{ env.IMAGE }}
+          name: garmin-sidecar
+          entrypoint: '["node"]'
+          args: '["scripts/garmin-sidecar/server.mjs"]'
+          probe: '["node","-e","fetch(\"http://127.0.0.1:4819/health\").then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"]'
+
+      - name: ws-sidecar
+        uses: http://forgejo-ci:3000/aleksandrvin/ci-actions/container-smoke@0e47d2f9bf6ed0b948e45db99392312c25dafd74
+        with:
+          image: ${{ env.IMAGE }}
+          name: ws-sidecar
+          expect: loads
+          entrypoint: '["node"]'
+          args: '["scripts/ws-sidecar/server.mjs"]'
+
+      - name: migration (init)
+        uses: http://forgejo-ci:3000/aleksandrvin/ci-actions/container-smoke@0e47d2f9bf6ed0b948e45db99392312c25dafd74
+        with:
+          image: ${{ env.IMAGE }}
+          name: migration
+          expect: loads
+          entrypoint: '["node"]'
+          args: '["scripts/db-migrate.mjs"]'
+
+      - name: backfills (init)
+        uses: http://forgejo-ci:3000/aleksandrvin/ci-actions/container-smoke@0e47d2f9bf6ed0b948e45db99392312c25dafd74
+        with:
+          image: ${{ env.IMAGE }}
+          name: backfills
+          expect: loads
+          entrypoint: '["node"]'
+          args: '["scripts/run-backfills.mjs"]'
+
+      - name: Remove smoke image
+        if: always()
+        run: docker rmi -f "$IMAGE" || true
+
   deploy:
     name: Build and deploy (dev)
-    needs: checks
+    needs: [checks, smoke]
     # Only main pushes deploy -- checks also runs on pull_request/workflow_dispatch, which must
     # never trigger a live rollout. `needs: checks` additionally guarantees this job can never run
     # concurrently with (or start before) the checks job for the same push: the two used to be
@@ -164,17 +262,35 @@ jobs:
           docker build -t 10.0.1.1:5000/dives/web:${{ steps.tag.outputs.tag }} .
           docker push 10.0.1.1:5000/dives/web:${{ steps.tag.outputs.tag }}
 
+      - name: Write dev kubeconfig
+        run: echo "${{ secrets.KUBECONFIG_DEV }}" | base64 -d > /tmp/kubeconfig-dev-dives
+
+      - name: Health before deploy
+        # Report-only: shows what was already broken, and records the deploy start time.
+        uses: http://forgejo-ci:3000/aleksandrvin/ci-actions/deploy-verify@0e47d2f9bf6ed0b948e45db99392312c25dafd74
+        with:
+          namespace: dev-dives
+          kubeconfig: /tmp/kubeconfig-dev-dives
+          phase: pre
+
       - name: Deploy to dev-dives
         # dev-values.yaml carries real committed secrets (email_host_password,
         # DIVES_ADMIN_PASSWORD) so it's .gitignore'd -- the checkout genuinely
         # doesn't have it. DEV_VALUES_YAML is the whole file, base64-encoded,
-        # same reasoning as KUBECONFIG_DEV below (single-line secret value,
+        # same reasoning as KUBECONFIG_DEV above (single-line secret value,
         # no newlines to escape).
         run: |
           echo "${{ secrets.DEV_VALUES_YAML }}" | base64 -d > dev-values.yaml
-          echo "${{ secrets.KUBECONFIG_DEV }}" | base64 -d > /tmp/kubeconfig-dev-dives
           helm upgrade --install dives ./helm-charts -f dev-values.yaml \
             --set image.tag=${{ steps.tag.outputs.tag }} \
             --set deploymentId=${{ steps.tag.outputs.tag }} \
             -n dev-dives --kubeconfig /tmp/kubeconfig-dev-dives
-          kubectl --kubeconfig /tmp/kubeconfig-dev-dives rollout status deployment/dives -n dev-dives --timeout=120s
+
+      - name: Verify deploy
+        # Rolls out every Deployment (web, notification-worker, padi-token-refresh), then watches
+        # dev-dives for 3 min and fails on crashloops, restarts or not-ready containers
+        # (pumpking#54).
+        uses: http://forgejo-ci:3000/aleksandrvin/ci-actions/deploy-verify@0e47d2f9bf6ed0b948e45db99392312c25dafd74
+        with:
+          namespace: dev-dives
+          kubeconfig: /tmp/kubeconfig-dev-dives

@@ -94,6 +94,9 @@ notifications:
   mode: deployment
   loopIntervalMs: "120000"
   schedule: "*/2 * * * *"
+  # cronjob mode only: Healthchecks check URL (https://healthchecks.aleksandr.vin/ping/<uuid>);
+  # the job pings /start, success and /fail. Empty: no ping.
+  healthcheckUrl: ""
   batchSize: "50"
   gapMs: "1500"
   retryBaseMs: "2000"
@@ -111,6 +114,8 @@ padiTokenRefresh:
   mode: deployment
   intervalSeconds: "1800"
   schedule: "*/30 * * * *"
+  # cronjob mode only: Healthchecks check URL, same as notifications.healthcheckUrl.
+  healthcheckUrl: ""
 
 garminSidecar:
   # Disabled by default so stages without garmin-sidecar dependencies still deploy.

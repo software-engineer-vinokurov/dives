@@ -28,11 +28,26 @@ spec:
             - name: padi-token-refresh
               image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
               imagePullPolicy: {{ .Values.image.pullPolicy }}
-              command: ["node"]
-              args: ["scripts/padi-token-refresh.mjs"]
+              command:
+                - sh
+                - -c
+                - |
+                  # Healthchecks pings (optional: no ping while HC_URL is empty).
+                  ping() { [ -n "${HC_URL}" ] || return 0; node -e 'fetch(process.argv[1],{signal:AbortSignal.timeout(10000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))' "${HC_URL}$1" || true; }
+                  ping /start
+                  if node scripts/padi-token-refresh.mjs
+                  then
+                    ping ""
+                  else
+                    rc=$?
+                    ping /fail
+                    exit "$rc"
+                  fi
               securityContext:
                 {{- toYaml .Values.securityContext | nindent 16 }}
               env:
+                - name: HC_URL
+                  value: {{ .Values.padiTokenRefresh.healthcheckUrl | default "" | quote }}
                 - name: OTEL_SERVICE_VERSION
                   value: "{{ .Values.deploymentId }}"
               {{- range $key, $value := .Values.env }}
