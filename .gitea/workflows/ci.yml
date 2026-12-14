@@ -14,7 +14,7 @@ concurrency:
 jobs:
   checks:
     name: Lint, test, and build
-    runs-on: ${{ github.ref == 'refs/heads/main' && 'pumpking-main' || 'pumpking-pr' }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'pumpking-main' || startsWith(github.head_ref || github.ref_name, 'renovate/') && 'pumpking-bulk' || 'pumpking-pr' }}
     # Ships Node 24.x, WebKit, and every OS-level dependency `playwright install --with-deps`
     # would otherwise apt-get on every run -- each job here starts from a fresh ephemeral
     # container (see pumpking's runner-config-*.yaml), so that install step re-did all of that
@@ -127,7 +127,7 @@ jobs:
     # A required status on main, so Renovate automerge waits for it. Skipped on pull_request:
     # the push run of the same commit already reports it.
     if: ${{ github.event_name != 'pull_request' }}
-    runs-on: ${{ github.ref == 'refs/heads/main' && 'pumpking-main' || 'pumpking-pr' }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'pumpking-main' || startsWith(github.head_ref || github.ref_name, 'renovate/') && 'pumpking-bulk' || 'pumpking-pr' }}
     timeout-minutes: 30
     env:
       IMAGE: smoke/dives:${{ github.sha }}
@@ -231,7 +231,7 @@ jobs:
     # was already masking: deploy previously had no dependency on checks at all, so a broken/
     # failing build could still roll out to dev-dives.
     if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
-    runs-on: ${{ github.ref == 'refs/heads/main' && 'pumpking-main' || 'pumpking-pr' }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'pumpking-main' || startsWith(github.head_ref || github.ref_name, 'renovate/') && 'pumpking-bulk' || 'pumpking-pr' }}
     steps:
       - uses: actions/checkout@v7
 
