@@ -76,6 +76,25 @@ RUN mkdir /tmp/ws-install \
   && cp -r /tmp/ws-install/node_modules/ws /app/node_modules/ws \
   && rm -rf /tmp/ws-install
 
+# scripts/notification-worker.mjs runs as plain `node`, outside Next, and
+# resolves its @opentelemetry/* imports (scripts/notifications/otel.mjs) from
+# /app/node_modules. That tree only holds what output tracing chose to link at
+# top level: Next reaches its server externals through hashed aliases under
+# .next/node_modules, and from OTel 0.303 @opentelemetry/sdk-node only exists
+# there (DIVES-42). Install the worker's OTel packages next to it, at the
+# ranges package.json declares, so it no longer depends on what Next happens
+# to trace. auto-instrumentations-node is app-only and left out. Same isolated
+# directory trick as ws below, for the same npm error. --legacy-peer-deps
+# because OTel's own peer ranges disagree across a release (resources 2.12
+# wants api <1.10, the 0.303 exporters want ^1.10); pnpm accepts that for the
+# app too, so the worker gets the same combination the lockfile runs.
+RUN mkdir /tmp/otel-install \
+  && cd /tmp/otel-install \
+  && echo '{"private":true}' > package.json \
+  && npm install --omit=dev --no-package-lock --legacy-peer-deps $(node -p 'const d = require("/app/package.json").dependencies; Object.keys(d).filter((n) => n.startsWith("@opentelemetry/") && n !== "@opentelemetry/auto-instrumentations-node").map((n) => n + "@" + d[n]).join(" ")') \
+  && mv node_modules /app/scripts/notifications/node_modules \
+  && rm -rf /tmp/otel-install
+
 USER nextjs
 
 EXPOSE 3000
