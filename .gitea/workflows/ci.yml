@@ -23,7 +23,7 @@ jobs:
     # github-actions manager already tracks `container: image:` tags in workflow files the same
     # way it tracks package.json deps, so this should get bumped automatically alongside it.
     container:
-      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
       # Turbopack's dev-server file watcher + persistent cache (rehydrated from the
       # "Restore Next.js build cache" step below) open far more file descriptors than a
       # typical container's default nofile ulimit allows -- a known Turbopack behavior,
