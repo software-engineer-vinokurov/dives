@@ -274,8 +274,14 @@ describe("fetchPadiBackup", () => {
       releaseFirstCall = resolve;
     });
 
+    let markFirstCallStarted: () => void = () => {};
+    const firstCallStarted = new Promise<void>((resolve) => {
+      markFirstCallStarted = resolve;
+    });
+
     const slowClient = {
       async fetchLogbookPage() {
+        markFirstCallStarted();
         await gate;
         return { data: { logbook_logs: [] } };
       },
@@ -285,7 +291,9 @@ describe("fetchPadiBackup", () => {
     };
 
     const firstCall = fetchPadiBackup(owner, { padiClient: slowClient });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Wait until the first call holds the lock. A fixed sleep let the second call win it on a
+    // loaded runner, and it then blocked on the gate that only opens after it returns.
+    await Promise.race([firstCallStarted, firstCall]);
 
     const second = await fetchPadiBackup(owner, { padiClient: slowClient });
     expect(second).toEqual({ ok: false, error: "A PADI backup is already running.", reason: "in_progress" });
