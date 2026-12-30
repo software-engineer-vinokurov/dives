@@ -187,7 +187,7 @@ importers:
     dependencies:
       '@garmin/fitsdk':
         specifier: ^21.217.0
-        version: 21.223.0
+        version: 21.225.0
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -641,8 +641,8 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@garmin/fitsdk@21.223.0':
-    resolution: {integrity: sha512-grEZUwmCiYcX1lveahM/krj8hdvg0/JSa5cqHDZuiEGt4sqFj0t+2Ffafk8ulP9fBqdwq8u471aNE07YNrOwtA==}
+  '@garmin/fitsdk@21.225.0':
+    resolution: {integrity: sha512-1g18bxl5OYtV4fYcd7rOrN9olWW4hBoSXVGjsRDgfQhB/jZ7nLQXNsfLReQZHlCS1tTI513gkHQJVmk6ePsznA==}
 
   '@grpc/grpc-js@1.14.7':
     resolution: {integrity: sha512-W4W/fcBMGRVtG6dW2c7cw2mnpS3hvbBd+oQXjh2iYFTZDk1JJmcNqkM5KSaPubQpamlUUurrlb7G1s9NJeERmQ==}
@@ -5186,7 +5186,7 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@garmin/fitsdk@21.223.0': {}
+  '@garmin/fitsdk@21.225.0': {}
 
   '@grpc/grpc-js@1.14.7':
     dependencies:
